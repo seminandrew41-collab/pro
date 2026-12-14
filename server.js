@@ -30,28 +30,34 @@ function readGrades() {
   writeGrades(DEFAULT_GRADES);
   return DEFAULT_GRADES.slice();
 }
+
 function writeGrades(list) {
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
   fs.renameSync(tmp, DATA_FILE);
 }
+
 function sortGrades(list) {
   return list.sort((a, b) => (b.iso || '').localeCompare(a.iso || ''));
 }
+
 function dateLabel(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
   return `${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')} (${DAYS[dow]})`;
 }
+
 function isAuthed(req) {
   const given = Buffer.from(String(req.headers['x-admin-password'] || ''));
   const real = Buffer.from(ADMIN_PASSWORD);
   return given.length === real.length && crypto.timingSafeEqual(given, real);
 }
+
 function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 }
+
 function readBody(req, cb) {
   let data = '';
   req.on('data', c => { data += c; if (data.length > 10000) req.destroy(); });
@@ -68,7 +74,6 @@ function getDayWord(n) {
 }
 
 function getDynamicDateData() {
-  // Берём текущее время строго по Москве (UTC+3), независимо от настроек сервера
   const mskNow = new Date(Date.now() + 3 * 60 * 60 * 1000);
   const year = mskNow.getUTCFullYear();
   const month = mskNow.getUTCMonth();
@@ -78,7 +83,7 @@ function getDynamicDateData() {
   const currentDateText = `${FULL_DAYS[dow]}, ${day} ${MONTHS[month]} ${year}`;
 
   const todayUtc = Date.UTC(year, month, day);
-  let targetUtc = Date.UTC(year, 11, 30); // 11 — декабрь, 30 число
+  let targetUtc = Date.UTC(year, 11, 30);
   if (todayUtc > targetUtc) {
     targetUtc = Date.UTC(year + 1, 11, 30);
   }
@@ -101,7 +106,6 @@ function sendFile(res, names) {
   let html = fs.readFileSync(file, 'utf8');
   const { currentDateText, vacationText } = getDynamicDateData();
 
-  // Подставляем актуальную дату и счётчик в HTML
   html = html.replace(
     /(<div class="current-date-text">)[\s\S]*?(<\/div>)/,
     `$1${currentDateText}$2`
