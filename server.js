@@ -11,6 +11,9 @@ const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH |
 const DATA_FILE = path.join(DATA_DIR, 'grades.json');
 
 const DAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const FULL_DAYS = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
 const DEFAULT_GRADES = [
   { id: 'd1', subject: 'Химия', value: 4, weight: 10, date: '18.11 (Ср)', iso: '2026-11-18', extra: false },
   { id: 'd2', subject: 'Биология', value: 4, weight: 10, date: '17.11 (Вт)', iso: '2026-11-17', extra: false },
@@ -54,11 +57,62 @@ function readBody(req, cb) {
   req.on('data', c => { data += c; if (data.length > 10000) req.destroy(); });
   req.on('end', () => { try { cb(JSON.parse(data || '{}')); } catch (e) { cb(null); } });
 }
+
+function getDayWord(n) {
+  const lastTwo = n % 100;
+  const lastOne = n % 10;
+  if (lastTwo >= 11 && lastTwo <= 19) return 'дней';
+  if (lastOne === 1) return 'день';
+  if (lastOne >= 2 && lastOne <= 4) return 'дня';
+  return 'дней';
+}
+
+function getDynamicDateData() {
+  // Берём текущее время строго по Москве (UTC+3), независимо от настроек сервера
+  const mskNow = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const year = mskNow.getUTCFullYear();
+  const month = mskNow.getUTCMonth();
+  const day = mskNow.getUTCDate();
+  const dow = mskNow.getUTCDay();
+
+  const currentDateText = `${FULL_DAYS[dow]}, ${day} ${MONTHS[month]} ${year}`;
+
+  const todayUtc = Date.UTC(year, month, day);
+  let targetUtc = Date.UTC(year, 11, 30); // 11 — декабрь, 30 число
+  if (todayUtc > targetUtc) {
+    targetUtc = Date.UTC(year + 1, 11, 30);
+  }
+
+  const diffDays = Math.round((targetUtc - todayUtc) / (1000 * 60 * 60 * 24));
+  const vacationText = diffDays === 0
+    ? '❄ Каникулы уже сегодня!'
+    : `❄ До каникул ${diffDays} ${getDayWord(diffDays)}`;
+
+  return { currentDateText, vacationText };
+}
+
 function sendFile(res, names) {
   const file = names.map(n => path.join(__dirname, n)).find(f => fs.existsSync(f));
-  if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Файл не найден'); }
+  if (!file) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Файл не найден');
+  }
+
+  let html = fs.readFileSync(file, 'utf8');
+  const { currentDateText, vacationText } = getDynamicDateData();
+
+  // Подставляем актуальную дату и счётчик в HTML
+  html = html.replace(
+    /(<div class="current-date-text">)[\s\S]*?(<\/div>)/,
+    `$1${currentDateText}$2`
+  );
+  html = html.replace(
+    /(<div class="badge-vacation">)[\s\S]*?(<\/div>)/,
+    `$1${vacationText}$2`
+  );
+
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  fs.createReadStream(file).pipe(res);
+  res.end(html);
 }
 
 const server = http.createServer((req, res) => {
