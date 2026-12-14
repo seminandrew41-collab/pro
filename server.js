@@ -107,11 +107,11 @@ function sendFile(res, names) {
   const { currentDateText, vacationText } = getDynamicDateData();
 
   html = html.replace(
-    /(<div class="current-date-text">)[\s\S]*?(<\/div>)/,
+    /(<div[^>]*class="[^"]*\bcurrent-date-text\b[^"]*"[^>]*>)[\s\S]*?(<\/div>)/i,
     `$1${currentDateText}$2`
   );
   html = html.replace(
-    /(<div class="badge-vacation">)[\s\S]*?(<\/div>)/,
+    /(<div[^>]*class="[^"]*\bbadge-vacation\b[^"]*"[^>]*>)[\s\S]*?(<\/div>)/i,
     `$1${vacationText}$2`
   );
 
